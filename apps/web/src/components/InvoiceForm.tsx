@@ -29,6 +29,7 @@ interface Account {
   code: string;
   name: string;
   isPostable: boolean;
+  controlAccountType?: string | null;
 }
 
 interface Warehouse {
@@ -192,6 +193,9 @@ export function InvoiceForm({ side }: { side: "ar" | "ap" }) {
   const [projects, setProjects] = useState<ProjectRef[]>([]);
   const [tasksByProject, setTasksByProject] = useState<Record<string, TaskRef[]>>({});
   const [accounts, setAccounts] = useState<Account[]>([]);
+  // Optional one-step flow: post the invoice and pay it from this bank/cash account (e.g. a petty cash float).
+  const [payFromId, setPayFromId] = useState("");
+  const payFromAccounts = accounts.filter((a) => a.controlAccountType === "BANK" || a.controlAccountType === "CASH");
 
   useEffect(() => {
     apiClient.get<Partner[]>("/partners").then((res) => {
@@ -285,6 +289,23 @@ export function InvoiceForm({ side }: { side: "ar" | "ap" }) {
           taxMode: lines[0].taxMode,
         });
       }
+      // Optional one-step: post it and pay it in full from the chosen bank/cash account. The invoice is real by now,
+      // so a failure here is reported as such (it can be finished from Purchase Invoices / Payments).
+      let payError: string | null = null;
+      if (side === "ap" && payFromId) {
+        try {
+          await apiClient.post(`/ap/invoices/${created.data.id}/post`);
+          await apiClient.post("/payments/outgoing", {
+            businessPartnerId: partnerId,
+            paymentDate: new Date(postingDate).toISOString(),
+            bankCashAccountId: payFromId,
+            amount: String(created.data.grossTotal),
+            allocations: [{ invoiceId: created.data.id, amount: String(created.data.grossTotal) }],
+          });
+        } catch (err: any) {
+          payError = `Invoice ${created.data.invoiceNumber ?? ""} was saved, but posting/paying it failed: ${err?.response?.data?.message ?? "unknown error"}. Finish it from Purchase Invoices (Post) and Payments.`;
+        }
+      }
       // Once the invoice itself is created, a failed attachment upload
       // shouldn't block navigation or be reported as "invoice creation
       // failed" — the invoice is real; only the evidence needs a retry
@@ -307,11 +328,16 @@ export function InvoiceForm({ side }: { side: "ar" | "ap" }) {
         const failures = results.filter((r) => r.status === "rejected").length;
         if (failures > 0) {
           setError(
-            `Invoice saved, but ${failures} attachment${failures > 1 ? "s" : ""} failed to upload (file may be too large or an unsupported type) — attach ${failures > 1 ? "them" : "it"} again from the Purchase Invoices tab.`,
+            `${payError ? payError + " Also, " : "Invoice saved, but "}${failures} attachment${failures > 1 ? "s" : ""} failed to upload (file may be too large or an unsupported type) — attach ${failures > 1 ? "them" : "it"} again from the Purchase Invoices tab.`,
           );
           setSubmitting(false);
           return;
         }
+      }
+      if (payError) {
+        setError(payError);
+        setSubmitting(false);
+        return;
       }
       navigate(`/${side}/invoices`);
     } catch (err: any) {
@@ -561,9 +587,24 @@ export function InvoiceForm({ side }: { side: "ar" | "ap" }) {
           </div>
         </div>
 
+        {side === "ap" && payFromAccounts.length > 0 && (
+          <label style={{ display: "block", maxWidth: 420, margin: "12px 0" }}>
+            Pay now from (optional)
+            <select value={payFromId} onChange={(e) => setPayFromId(e.target.value)}>
+              <option value="">— don't pay yet —</option>
+              {payFromAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} — {a.name}
+                </option>
+              ))}
+            </select>
+            <span className="field-hint">Choose e.g. Petty Cash - Khafji to post the invoice and pay it in full in one step.</span>
+          </label>
+        )}
+
         <div className="invoice-edit-actions">
           <button type="submit" disabled={submitting || !partnerId}>
-            {submitting ? "Saving…" : "Save as draft"}
+            {submitting ? "Saving…" : payFromId ? "Save, post & pay" : "Save as draft"}
           </button>
           <button type="button" className="secondary" onClick={() => navigate(`/${side}/invoices`)}>
             Cancel
