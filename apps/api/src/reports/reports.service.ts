@@ -34,6 +34,7 @@ interface TrialBalanceRawRow {
   opening: Prisma.Decimal;
   periodDebit: Prisma.Decimal;
   periodCredit: Prisma.Decimal;
+  periodNet: Prisma.Decimal;
 }
 
 export interface TrialBalanceRow {
@@ -75,14 +76,27 @@ export class ReportsService {
         a."code" AS "accountCode",
         a."name" AS "accountName",
         COALESCE(SUM(CASE WHEN je."postingDate" < ${fiscalYearStart} THEN jel."debit" - jel."credit" ELSE 0 END), 0) AS "opening",
-        COALESCE(SUM(CASE WHEN je."postingDate" >= ${fiscalYearStart} THEN jel."debit" ELSE 0 END), 0) AS "periodDebit",
-        COALESCE(SUM(CASE WHEN je."postingDate" >= ${fiscalYearStart} THEN jel."credit" ELSE 0 END), 0) AS "periodCredit"
+        -- Debit/Credit columns leave out an entry that was reversed together with its reversal (both inside the period):
+        -- the pair nets to zero. Closing uses the raw sums, so the balance is identical either way.
+        COALESCE(SUM(CASE WHEN je."postingDate" >= ${fiscalYearStart} AND NOT (rv."id" IS NOT NULL OR og."id" IS NOT NULL) THEN jel."debit" ELSE 0 END), 0) AS "periodDebit",
+        COALESCE(SUM(CASE WHEN je."postingDate" >= ${fiscalYearStart} AND NOT (rv."id" IS NOT NULL OR og."id" IS NOT NULL) THEN jel."credit" ELSE 0 END), 0) AS "periodCredit",
+        COALESCE(SUM(CASE WHEN je."postingDate" >= ${fiscalYearStart} THEN jel."debit" - jel."credit" ELSE 0 END), 0) AS "periodNet"
       FROM "accounts" a
       LEFT JOIN "journal_entry_lines" jel ON jel."accountId" = a."id" ${costCenterFilter(costCenterId)}
       LEFT JOIN "journal_entries" je
         ON je."id" = jel."journalEntryId"
         AND je."status" IN ('POSTED', 'REVERSED')
         AND je."postingDate" <= ${asOfDate}
+      LEFT JOIN "journal_entries" rv
+        ON rv."reversalOfEntryId" = je."id"
+        AND rv."status" IN ('POSTED', 'REVERSED')
+        AND rv."postingDate" >= ${fiscalYearStart}
+        AND rv."postingDate" <= ${asOfDate}
+      LEFT JOIN "journal_entries" og
+        ON og."id" = je."reversalOfEntryId"
+        AND og."status" IN ('POSTED', 'REVERSED')
+        AND og."postingDate" >= ${fiscalYearStart}
+        AND og."postingDate" <= ${asOfDate}
       WHERE a."companyId" = ${companyId} AND a."isPostable" = true
       GROUP BY a."id", a."code", a."name"
       ORDER BY a."code" ASC
@@ -95,7 +109,7 @@ export class ReportsService {
       const opening = new Prisma.Decimal(row.opening);
       const debit = new Prisma.Decimal(row.periodDebit);
       const credit = new Prisma.Decimal(row.periodCredit);
-      const closing = opening.add(debit).sub(credit);
+      const closing = opening.add(new Prisma.Decimal(row.periodNet));
       totalDebit = totalDebit.add(debit);
       totalCredit = totalCredit.add(credit);
       return {

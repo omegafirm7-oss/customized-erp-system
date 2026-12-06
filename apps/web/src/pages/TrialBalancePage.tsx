@@ -99,6 +99,9 @@ export function TrialBalancePage() {
               </tr>
             </tfoot>
           </table>
+          <p style={{ color: "#98a2b3", fontSize: 12 }}>
+            Debit and Credit leave out entries that were reversed along with their reversal (they net to zero); the Closing balance is unaffected.
+          </p>
           <p className={isBalanced ? "balance-ok" : "balance-bad"}>
             {isBalanced ? "✓ Total debits equal total credits" : projectId ? "Not balanced — expected for a single-project view" : "✗ Totals do not balance — this should never happen"}
           </p>
