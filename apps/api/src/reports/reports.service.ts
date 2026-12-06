@@ -914,12 +914,13 @@ export class ReportsService {
         partnerName: string | null;
         sourceModule: string;
         sourceDocumentId: string | null;
+        reversalOfEntryId: string | null;
         debit: Prisma.Decimal;
         credit: Prisma.Decimal;
       }>
     >`
       SELECT
-        je."sourceModule"::text AS "sourceModule", je."sourceDocumentId" AS "sourceDocumentId",
+        je."reversalOfEntryId" AS "reversalOfEntryId", je."sourceModule"::text AS "sourceModule", je."sourceDocumentId" AS "sourceDocumentId",
         je."id" AS "journalEntryId", je."entryNumber" AS "entryNumber", je."postingDate" AS "postingDate",
         je."status"::text AS "status", je."memo" AS "memo", jel."description" AS "lineDescription", bp."name" AS "partnerName",
         jel."debit" AS "debit", jel."credit" AS "credit"
@@ -976,6 +977,7 @@ export class ReportsService {
         supplierInvoice: invoiceId ? (supplierRefByInvoice.get(invoiceId) ?? null) : null,
         evidence: invoiceId ? (evidenceByInvoice.get(invoiceId) ?? []) : [],
         journalEntryId: r.journalEntryId,
+        reversalOfEntryId: r.reversalOfEntryId,
         entryNumber: r.entryNumber,
         postingDate: r.postingDate.toISOString(),
         status: r.status,
@@ -1458,6 +1460,8 @@ export interface AccountTransactionRow {
   /** Evidence files (receipt/invoice scans) attached to the purchase invoice line(s) behind this entry. */
   evidence?: TransactionEvidence[];
   journalEntryId: string;
+  /** Set on a reversal entry: the entry it cancels. */
+  reversalOfEntryId?: string | null;
   entryNumber: string | null;
   postingDate: string;
   status: string;

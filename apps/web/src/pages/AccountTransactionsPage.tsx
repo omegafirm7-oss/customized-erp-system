@@ -9,6 +9,7 @@ interface AccountTransactionRow {
   supplierInvoice?: string | null;
   evidence?: Array<{ lineId: string; filename: string; mimeType: string }>;
   journalEntryId: string;
+  reversalOfEntryId?: string | null;
   entryNumber: string | null;
   postingDate: string;
   status: string;
@@ -41,6 +42,7 @@ export function AccountTransactionsPage() {
   const [data, setData] = useState<AccountTransactionsReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reversingId, setReversingId] = useState<string | null>(null);
+  const [showReversed, setShowReversed] = useState(false);
   const [viewer, setViewer] = useState<{ lineId: string; filename: string } | null>(null);
 
   const load = useCallback(() => {
@@ -73,6 +75,20 @@ export function AccountTransactionsPage() {
 
   if (!data) return <p style={{ padding: 24 }}>Loading…</p>;
 
+  // An entry that was reversed, together with the reversal that cancels it, nets to zero. Hide such pairs by
+  // default (only when both halves are in view) so the list and totals show real activity; they stay in the books.
+  const present = new Set(data.transactions.map((t) => t.journalEntryId));
+  const cancelledPairIds = new Set<string>();
+  for (const t of data.transactions) {
+    if (t.reversalOfEntryId && present.has(t.reversalOfEntryId)) {
+      cancelledPairIds.add(t.journalEntryId);
+      cancelledPairIds.add(t.reversalOfEntryId);
+    }
+  }
+  const visible = showReversed ? data.transactions : data.transactions.filter((t) => !cancelledPairIds.has(t.journalEntryId));
+  const totalDebit = visible.reduce((sum, t) => sum + Number(t.debit), 0);
+  const totalCredit = visible.reduce((sum, t) => sum + Number(t.credit), 0);
+
   return (
     <div className="intelligence-board">
       <Link to={back || "/trial-balance"} className="intelligence-crumb">
@@ -86,14 +102,20 @@ export function AccountTransactionsPage() {
         <div style={{ display: "flex", gap: 12 }}>
           <div className="intelligence-total-pill">
             <div className="label">Debit</div>
-            <div className="value">{formatAmount(data.totalDebit)}</div>
+            <div className="value">{formatAmount(totalDebit)}</div>
           </div>
           <div className="intelligence-total-pill">
             <div className="label">Credit</div>
-            <div className="value">{formatAmount(data.totalCredit)}</div>
+            <div className="value">{formatAmount(totalCredit)}</div>
           </div>
         </div>
       </div>
+      {cancelledPairIds.size > 0 && (
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#667085", margin: "4px 0 10px" }}>
+          <input type="checkbox" checked={showReversed} onChange={(e) => setShowReversed(e.target.checked)} style={{ width: "auto" }} />
+          Show reversed entries ({cancelledPairIds.size / 2} cancelled pair{cancelledPairIds.size / 2 === 1 ? "" : "s"} hidden — they net to zero)
+        </label>
+      )}
       {isAdministrator && (
         <p style={{ color: "#98a2b3", fontSize: 13, marginTop: -8 }}>
           Posted entries are permanent (required for audit trail) and can't be edited directly. As Administrator you can reverse a
@@ -116,7 +138,7 @@ export function AccountTransactionsPage() {
           </tr>
         </thead>
         <tbody>
-          {data.transactions.map((t) => (
+          {visible.map((t) => (
             <tr key={t.journalEntryId + t.postingDate + t.debit + t.credit}>
               <td>{new Date(t.postingDate).toLocaleDateString()}</td>
               <td>{t.entryNumber ?? "—"}</td>
@@ -146,7 +168,7 @@ export function AccountTransactionsPage() {
               )}
             </tr>
           ))}
-          {data.transactions.length === 0 && (
+          {visible.length === 0 && (
             <tr>
               <td colSpan={isAdministrator ? 10 : 9} style={{ color: "#98a2b3" }}>
                 No transactions recorded for this period
