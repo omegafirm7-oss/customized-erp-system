@@ -63,6 +63,10 @@ export function AttachButton({
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // The menu is positioned against the viewport (not the table cell) so a scrolling/overflow-hidden parent can
+  // not clip it, and it opens upward when there is no room below the button.
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [qrError, setQrError] = useState<string | null>(null);
   // An image waiting to be cropped before it is attached.
@@ -85,6 +89,33 @@ export function AttachButton({
   }, [open]);
 
   useEffect(() => stopPolling, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+
+  function toggleMenu() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (rect) {
+      const menuHeight = 130;
+      const menuWidth = 200;
+      const top = rect.bottom + menuHeight + 8 > window.innerHeight ? Math.max(8, rect.top - menuHeight - 2) : rect.bottom + 2;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
+      setMenuPos({ top, left });
+    }
+    setOpen(true);
+  }
 
   function clearPollInterval() {
     if (pollRef.current !== null) {
@@ -197,22 +228,21 @@ export function AttachButton({
 
   return (
     <span ref={wrapperRef} style={{ position: "relative", display: "inline-block" }}>
-      <button type="button" className="secondary" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => setOpen((o) => !o)}>
+      <button ref={buttonRef} type="button" className="secondary" style={{ padding: "2px 8px", fontSize: 12 }} onClick={toggleMenu}>
         {label}
       </button>
-      {open && (
+      {open && menuPos && (
         <div
           style={{
-            position: "absolute",
-            top: "100%",
-            left: 0,
-            zIndex: 20,
+            position: "fixed",
+            top: menuPos.top,
+            left: menuPos.left,
+            zIndex: 500,
             background: "#fff",
             border: "1px solid #d0d5dd",
             borderRadius: 6,
             boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
             minWidth: 190,
-            marginTop: 2,
             overflow: "hidden",
           }}
         >

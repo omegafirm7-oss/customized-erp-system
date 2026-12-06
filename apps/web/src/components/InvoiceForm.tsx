@@ -195,6 +195,23 @@ export function InvoiceForm({ side }: { side: "ar" | "ap" }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   // Optional one-step flow: post the invoice and pay it from this bank/cash account (e.g. a petty cash float).
   const [payFromId, setPayFromId] = useState("");
+  // Balance of the chosen account today (closing balance from the trial balance), shown next to the picker.
+  const [payFromBalance, setPayFromBalance] = useState<number | null>(null);
+  useEffect(() => {
+    setPayFromBalance(null);
+    if (!payFromId) return;
+    let cancelled = false;
+    apiClient
+      .get<{ rows: Array<{ accountId: string; closingBalance: string }> }>("/reports/trial-balance", { params: { asOfDate: new Date().toISOString().slice(0, 10) } })
+      .then((res) => {
+        const row = res.data.rows.find((r) => r.accountId === payFromId);
+        if (!cancelled && row) setPayFromBalance(Number(row.closingBalance));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [payFromId]);
   const payFromAccounts = accounts.filter((a) => a.controlAccountType === "BANK" || a.controlAccountType === "CASH");
 
   useEffect(() => {
@@ -598,7 +615,13 @@ export function InvoiceForm({ side }: { side: "ar" | "ap" }) {
                 </option>
               ))}
             </select>
-            <span className="field-hint">Choose e.g. Petty Cash - Khafji to post the invoice and pay it in full in one step.</span>
+            {payFromId && payFromBalance !== null ? (
+              <span className="field-hint" style={{ fontWeight: 600 }}>
+                Balance now: {payFromBalance.toFixed(2)} → after this invoice: {(payFromBalance - totals.gross).toFixed(2)}
+              </span>
+            ) : (
+              <span className="field-hint">Choose e.g. Petty Cash - Khafji to post the invoice and pay it in full in one step.</span>
+            )}
           </label>
         )}
 
