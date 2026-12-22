@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { KeyboardEvent, useEffect, useRef, useState } from "react";
 
 export interface SearchableOption {
   id: string;
@@ -30,6 +30,8 @@ export function SearchableSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // Row the arrow keys / mouse are on; Enter picks it.
+  const [active, setActive] = useState(0);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dropRef = useRef<HTMLDivElement>(null);
@@ -77,20 +79,67 @@ export function SearchableSelect({
   }, [open]);
 
   const selected = options.find((o) => o.id === value);
-  const q = query.trim().toLowerCase();
-  const filtered = q ? options.filter((o) => o.code.toLowerCase().includes(q) || o.name.toLowerCase().includes(q)) : options;
+  // Capitals and extra spaces do not matter.
+  const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+  const q = norm(query);
+  const filtered = q ? options.filter((o) => norm(o.code).includes(q) || norm(o.name).includes(q)) : options;
+
+  // keep the highlighted row visible while moving with the keyboard
+  useEffect(() => {
+    const list = dropRef.current;
+    const row = list?.children[active] as HTMLElement | undefined;
+    if (!list || !row) return;
+    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
+  }, [active, open, pos]);
+
+  function openList() {
+    place();
+    setOpen(true);
+    setQuery("");
+    setActive(Math.max(0, options.findIndex((o) => o.id === value)));
+  }
+
+  function choose(id: string) {
+    onChange(id);
+    setOpen(false);
+    setQuery("");
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) return openList();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((i) => Math.max(0, Math.min(filtered.length - 1, i + step)));
+    } else if (e.key === "Enter") {
+      // pick the row; never submit the surrounding form from this box
+      e.preventDefault();
+      if (open && filtered[active]) choose(filtered[active].id);
+    } else if ((e.key === "Escape" && open) || e.key === "Tab") {
+      setOpen(false);
+      setQuery("");
+    }
+  }
 
   return (
     <div ref={wrapperRef} style={{ position: "relative" }}>
       <input
         ref={inputRef}
         value={open ? query : selected ? `${selected.code} — ${selected.name}` : ""}
-        onFocus={() => {
-          place();
-          setOpen(true);
-          setQuery("");
+        onFocus={openList}
+        onClick={() => {
+          if (!open) openList();
         }}
-        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={onKeyDown}
+        onChange={(e) => {
+          if (!open) {
+            place();
+            setOpen(true);
+          }
+          setQuery(e.target.value);
+          setActive(0);
+        }}
         placeholder={placeholder}
         required={required && !value}
         disabled={disabled}
@@ -114,23 +163,20 @@ export function SearchableSelect({
           }}
         >
           {filtered.length === 0 && <div style={{ padding: "8px 10px", color: "#667085", fontSize: 13 }}>No matches</div>}
-          {filtered.map((o) => (
+          {filtered.map((o, i) => (
             <div
               key={o.id}
               onMouseDown={(e) => {
                 e.preventDefault();
-                onChange(o.id);
-                setOpen(false);
-                setQuery("");
+                choose(o.id);
               }}
+              onMouseMove={() => setActive(i)}
               style={{
                 padding: "6px 10px",
                 fontSize: 13,
                 cursor: "pointer",
-                background: o.id === value ? "#eef4ff" : undefined,
+                background: i === active ? "#dbe8ff" : o.id === value ? "#eef4ff" : undefined,
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "#f5f5f5")}
-              onMouseLeave={(e) => (e.currentTarget.style.background = o.id === value ? "#eef4ff" : "")}
             >
               {o.code} — {o.name}
             </div>
