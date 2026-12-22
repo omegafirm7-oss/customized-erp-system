@@ -17,7 +17,7 @@ interface Partner {
   fbrRegistrationType: "REGISTERED" | "UNREGISTERED" | null;
 }
 
-const emptyForm = { code: "", name: "", partnerType: "CUSTOMER", taxRegistrationNumber: "", ntnCnic: "", province: "", fbrRegistrationType: "" };
+const emptyForm = { code: "", name: "", partnerType: "VENDOR", taxRegistrationNumber: "", ntnCnic: "", province: "", fbrRegistrationType: "" };
 type PartnerForm = typeof emptyForm;
 
 /** Pakistan buyer identity fields — sent only when filled in. */
@@ -55,6 +55,74 @@ function PkPartnerInputs({ form, onChange }: { form: PartnerForm; onChange: (f: 
   );
 }
 
+/**
+ * Next free running code: V-### for vendors (and "Both"), C-### for customers. Existing codes with stray spaces
+ * or lower case ("v-131", "V -155") still count; long numbers (imported VAT-based codes) are ignored.
+ */
+function nextPartnerCode(partners: Partner[], partnerType: string) {
+  const letter = partnerType === "CUSTOMER" ? "C" : "V";
+  const pattern = new RegExp(`^\\s*${letter}\\s*-\\s*(\\d{1,6})\\s*import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { apiClient } from "../api/client";
+import { useCanDownload } from "../hooks/useCanDownload";
+import { useAuth } from "../auth/AuthContext";
+import { NTN_CNIC_PATTERN, PK_PROVINCES } from "../utils/taxLocale";
+
+interface Partner {
+  id: string;
+  code: string;
+  name: string;
+  partnerType: "CUSTOMER" | "VENDOR" | "BOTH";
+  taxRegistrationNumber: string | null;
+  isActive: boolean;
+  ntnCnic: string | null;
+  province: string | null;
+  fbrRegistrationType: "REGISTERED" | "UNREGISTERED" | null;
+}
+
+const emptyForm = { code: "", name: "", partnerType: "VENDOR", taxRegistrationNumber: "", ntnCnic: "", province: "", fbrRegistrationType: "" };
+type PartnerForm = typeof emptyForm;
+
+/** Pakistan buyer identity fields — sent only when filled in. */
+function pkFields(form: PartnerForm) {
+  return {
+    ...(form.ntnCnic ? { ntnCnic: form.ntnCnic } : {}),
+    ...(form.province ? { province: form.province } : {}),
+    ...(form.fbrRegistrationType ? { fbrRegistrationType: form.fbrRegistrationType } : {}),
+  };
+}
+
+function PkPartnerInputs({ form, onChange }: { form: PartnerForm; onChange: (f: PartnerForm) => void }) {
+  return (
+    <>
+      <input
+        placeholder="NTN (7) / CNIC (13)"
+        pattern={NTN_CNIC_PATTERN}
+        title="7-digit NTN or 13-digit CNIC, digits only"
+        value={form.ntnCnic}
+        onChange={(e) => onChange({ ...form, ntnCnic: e.target.value.replace(/\D/g, "") })}
+        style={{ width: 150 }}
+      />
+      <select value={form.province} onChange={(e) => onChange({ ...form, province: e.target.value })}>
+        <option value="">Province…</option>
+        {PK_PROVINCES.map((p) => (
+          <option key={p} value={p}>{p}</option>
+        ))}
+      </select>
+      <select value={form.fbrRegistrationType} onChange={(e) => onChange({ ...form, fbrRegistrationType: e.target.value })} title="Unregistered buyers are charged further tax">
+        <option value="">Sales-tax status…</option>
+        <option value="REGISTERED">Registered</option>
+        <option value="UNREGISTERED">Unregistered (further tax)</option>
+      </select>
+    </>
+  );
+}
+
+, "i");
+  const highest = partners.reduce((max, p) => Math.max(max, Number(pattern.exec(p.code)?.[1] ?? 0)), 0);
+  return `${letter}-${String(highest + 1).padStart(3, "0")}`;
+}
+
 export function PartnersPage() {
   const canDownload = useCanDownload();
   const { user } = useAuth();
@@ -67,6 +135,8 @@ export function PartnersPage() {
   const [search, setSearch] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  // The code fills itself with the next number until someone types their own.
+  const [codeEdited, setCodeEdited] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState(emptyForm);
@@ -90,19 +160,22 @@ export function PartnersPage() {
     return partners.filter((p) => p.code.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
   }, [partners, search]);
 
+  const newCode = codeEdited ? form.code : nextPartnerCode(partners, form.partnerType);
+
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
       await apiClient.post("/partners", {
-        code: form.code,
+        code: newCode,
         name: form.name,
         partnerType: form.partnerType,
         taxRegistrationNumber: form.taxRegistrationNumber || undefined,
         ...(isPakistan ? pkFields(form) : {}),
       });
       setForm(emptyForm);
+      setCodeEdited(false);
       setShowAddForm(false);
       await load();
     } catch (err: any) {
@@ -244,7 +317,16 @@ export function PartnersPage() {
 
         {showAddForm && (
           <form onSubmit={handleCreate} className="form-row" style={{ marginBottom: 14 }}>
-            <input placeholder="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
+            <input
+              placeholder="Code"
+              title="Filled with the next number automatically; you can type your own"
+              value={newCode}
+              onChange={(e) => {
+                setCodeEdited(true);
+                setForm({ ...form, code: e.target.value });
+              }}
+              required
+            />
             <input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required style={{ flex: 1 }} />
             <select value={form.partnerType} onChange={(e) => setForm({ ...form, partnerType: e.target.value })}>
               <option value="CUSTOMER">Customer</option>
