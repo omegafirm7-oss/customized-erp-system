@@ -22,8 +22,9 @@ export class PaymentsController {
     @CurrentCompanyId() companyId: string,
     @Query("direction") direction?: PaymentDirection,
     @Query("status") status?: PaymentStatus,
+    @Query("partnerId") partnerId?: string,
   ) {
-    return this.paymentsService.list(companyId, { direction, status });
+    return this.paymentsService.list(companyId, { direction, status, businessPartnerId: partnerId });
   }
 
   @Get(":id")

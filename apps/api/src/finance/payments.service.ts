@@ -383,16 +383,22 @@ export class PaymentsService {
     return cancelled;
   }
 
-  async list(companyId: string, filters: { direction?: PaymentDirection; status?: PaymentStatus }) {
+  async list(companyId: string, filters: { direction?: PaymentDirection; status?: PaymentStatus; businessPartnerId?: string }) {
     return this.prisma.payment.findMany({
       where: {
         companyId,
         ...(filters.direction ? { direction: filters.direction } : {}),
         ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.businessPartnerId ? { businessPartnerId: filters.businessPartnerId } : {}),
       },
       orderBy: { createdAt: "desc" },
       include: {
-        allocations: true,
+        allocations: {
+          include: {
+            purchaseInvoice: { select: { invoiceNumber: true, vendorInvoiceNumber: true } },
+            salesInvoice: { select: { invoiceNumber: true } },
+          },
+        },
         businessPartner: { select: { code: true, name: true } },
         bankCashAccount: { select: { code: true, name: true } },
       },

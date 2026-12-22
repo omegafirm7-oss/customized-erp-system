@@ -355,7 +355,9 @@ export function PartnersPage() {
                     <td>
                       <Link to={`/partners/${p.id}`}>{p.code}</Link>
                     </td>
-                    <td>{p.name}</td>
+                    <td>
+                      <Link to={`/partners/${p.id}`}>{p.name}</Link>
+                    </td>
                     <td>{p.partnerType}</td>
                     <td>
                       {isPakistan ? (

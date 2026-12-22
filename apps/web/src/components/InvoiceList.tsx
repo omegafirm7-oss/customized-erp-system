@@ -10,6 +10,7 @@ import { useAuth } from "../auth/AuthContext";
 import { replaceLineEvidence } from "../utils/lineEvidence";
 
 interface InvoiceRow {
+  businessPartnerId?: string;
   id: string;
   invoiceNumber: string | null;
   vendorInvoiceNumber?: string;
@@ -598,7 +599,15 @@ export function InvoiceList({ side }: { side: "ar" | "ap" }) {
                 <td>{inv.invoiceNumber ?? "—"}</td>
                 {side === "ap" && <td>{inv.vendorInvoiceNumber}</td>}
                 {side === "ar" && <td>{inv.documentKind === "CREDIT_NOTE" ? "Credit Note" : "Invoice"}</td>}
-                <td>{inv.businessPartner ? `${inv.businessPartner.name}` : ""}</td>
+                <td>
+                  {inv.businessPartner && inv.businessPartnerId && !vendorsRestricted ? (
+                    <Link to={`/partners/${inv.businessPartnerId}`} title="All invoices and payments for this partner">
+                      {inv.businessPartner.name}
+                    </Link>
+                  ) : (
+                    (inv.businessPartner?.name ?? "")
+                  )}
+                </td>
                 {side === "ap" && <td>{accountSummary(inv)}</td>}
                 {side === "ap" && <td>{costCenterSummary(inv)}</td>}
                 <td>{new Date(inv.postingDate).toLocaleDateString()}</td>

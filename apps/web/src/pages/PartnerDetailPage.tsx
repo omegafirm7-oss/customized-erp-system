@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { apiClient } from "../api/client";
+import { AttachmentViewer } from "../components/AttachmentViewer";
 
 interface Partner {
   id: string;
@@ -19,8 +20,27 @@ interface InvoiceRow {
   grossTotal: string;
   openAmount: string;
   lines?: Array<{
+    id: string;
+    attachment?: { filename: string } | null;
     expenseAccount?: { code: string; name: string } | null;
     costCenter?: { code: string; name: string } | null;
+  }>;
+}
+
+interface PaymentRow {
+  id: string;
+  paymentNumber: string | null;
+  direction: "INCOMING" | "OUTGOING";
+  status: string;
+  paymentDate: string;
+  amount: string;
+  unallocatedAmount: string;
+  reference: string | null;
+  bankCashAccount?: { code: string; name: string } | null;
+  allocations: Array<{
+    allocatedAmount: string;
+    purchaseInvoice?: { invoiceNumber: string | null; vendorInvoiceNumber: string | null } | null;
+    salesInvoice?: { invoiceNumber: string | null } | null;
   }>;
 }
 
@@ -38,6 +58,9 @@ export function PartnerDetailPage() {
   const [partner, setPartner] = useState<Partner | null>(null);
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [payments, setPayments] = useState<PaymentRow[]>([]);
+  const [paymentsHidden, setPaymentsHidden] = useState(false);
+  const [viewer, setViewer] = useState<{ lineId: string; filename: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [dateSort, setDateSort] = useState<"asc" | "desc">("desc");
@@ -51,6 +74,14 @@ export function PartnerDetailPage() {
     ]);
     setPartner(partnerRes.data);
     setInvoices(invoicesRes.data);
+    // Payments need their own permission; without it the invoices still show.
+    try {
+      const paymentsRes = await apiClient.get<PaymentRow[]>("/payments", { params: { partnerId: id } });
+      setPayments(paymentsRes.data);
+      setPaymentsHidden(false);
+    } catch {
+      setPaymentsHidden(true);
+    }
     setLoading(false);
   }, [id]);
 
@@ -190,6 +221,7 @@ export function PartnerDetailPage() {
               <th>Gross</th>
               <th>Open</th>
               <th>Status</th>
+              <th>Receipt</th>
               <th></th>
             </tr>
           </thead>
@@ -209,6 +241,15 @@ export function PartnerDetailPage() {
                   <span className={`badge ${inv.status === "DRAFT" ? "draft" : inv.status === "CANCELLED" ? "reversed" : "posted"}`}>
                     {inv.status.replace("_", " ")}
                   </span>
+                </td>
+                <td>
+                  {(inv.lines ?? [])
+                    .filter((l) => l.attachment)
+                    .map((l) => (
+                      <button key={l.id} className="secondary" onClick={() => setViewer({ lineId: l.id, filename: l.attachment!.filename })}>
+                        View
+                      </button>
+                    ))}
                 </td>
                 <td>
                   {inv.status === "DRAFT" && (
@@ -232,6 +273,65 @@ export function PartnerDetailPage() {
           </tbody>
         </table>
       </div>
+
+      {!paymentsHidden && (
+        <div className="card">
+          <h3>Payments and what they were allocated to</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Number</th>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Paid from / into</th>
+                <th>Amount</th>
+                <th>Allocated to</th>
+                <th>Not allocated</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.paymentNumber ?? "—"}</td>
+                  <td>{new Date(p.paymentDate).toLocaleDateString()}</td>
+                  <td>{p.direction === "OUTGOING" ? "Payment" : "Receipt"}</td>
+                  <td>{p.bankCashAccount ? `${p.bankCashAccount.code} ${p.bankCashAccount.name}` : "—"}</td>
+                  <td>{Number(p.amount).toFixed(2)}</td>
+                  <td>
+                    {p.allocations.length === 0
+                      ? "—"
+                      : p.allocations.map((a, i) => (
+                          <div key={i}>
+                            {a.purchaseInvoice?.invoiceNumber ?? a.purchaseInvoice?.vendorInvoiceNumber ?? a.salesInvoice?.invoiceNumber ?? "invoice"}: {Number(a.allocatedAmount).toFixed(2)}
+                          </div>
+                        ))}
+                  </td>
+                  <td>{Number(p.unallocatedAmount).toFixed(2)}</td>
+                  <td>
+                    <span className={`badge ${p.status === "POSTED" ? "posted" : "reversed"}`}>{p.status}</span>
+                  </td>
+                </tr>
+              ))}
+              {payments.length === 0 && (
+                <tr>
+                  <td colSpan={8} style={{ color: "#98a2b3" }}>
+                    No payments recorded for this partner
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {viewer && (
+        <AttachmentViewer
+          filename={viewer.filename}
+          fetchBlob={() => apiClient.get(`/ap/invoices/lines/${viewer.lineId}/attachment`, { responseType: "blob" }).then((res) => res.data as Blob)}
+          onClose={() => setViewer(null)}
+        />
+      )}
     </div>
   );
 }
