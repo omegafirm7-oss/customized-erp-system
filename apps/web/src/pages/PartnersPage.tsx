@@ -61,66 +61,9 @@ function PkPartnerInputs({ form, onChange }: { form: PartnerForm; onChange: (f: 
  */
 function nextPartnerCode(partners: Partner[], partnerType: string) {
   const letter = partnerType === "CUSTOMER" ? "C" : "V";
-  const pattern = new RegExp(`^\\s*${letter}\\s*-\\s*(\\d{1,6})\\s*import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { apiClient } from "../api/client";
-import { useCanDownload } from "../hooks/useCanDownload";
-import { useAuth } from "../auth/AuthContext";
-import { NTN_CNIC_PATTERN, PK_PROVINCES } from "../utils/taxLocale";
-
-interface Partner {
-  id: string;
-  code: string;
-  name: string;
-  partnerType: "CUSTOMER" | "VENDOR" | "BOTH";
-  taxRegistrationNumber: string | null;
-  isActive: boolean;
-  ntnCnic: string | null;
-  province: string | null;
-  fbrRegistrationType: "REGISTERED" | "UNREGISTERED" | null;
-}
-
-const emptyForm = { code: "", name: "", partnerType: "VENDOR", taxRegistrationNumber: "", ntnCnic: "", province: "", fbrRegistrationType: "" };
-type PartnerForm = typeof emptyForm;
-
-/** Pakistan buyer identity fields — sent only when filled in. */
-function pkFields(form: PartnerForm) {
-  return {
-    ...(form.ntnCnic ? { ntnCnic: form.ntnCnic } : {}),
-    ...(form.province ? { province: form.province } : {}),
-    ...(form.fbrRegistrationType ? { fbrRegistrationType: form.fbrRegistrationType } : {}),
-  };
-}
-
-function PkPartnerInputs({ form, onChange }: { form: PartnerForm; onChange: (f: PartnerForm) => void }) {
-  return (
-    <>
-      <input
-        placeholder="NTN (7) / CNIC (13)"
-        pattern={NTN_CNIC_PATTERN}
-        title="7-digit NTN or 13-digit CNIC, digits only"
-        value={form.ntnCnic}
-        onChange={(e) => onChange({ ...form, ntnCnic: e.target.value.replace(/\D/g, "") })}
-        style={{ width: 150 }}
-      />
-      <select value={form.province} onChange={(e) => onChange({ ...form, province: e.target.value })}>
-        <option value="">Province…</option>
-        {PK_PROVINCES.map((p) => (
-          <option key={p} value={p}>{p}</option>
-        ))}
-      </select>
-      <select value={form.fbrRegistrationType} onChange={(e) => onChange({ ...form, fbrRegistrationType: e.target.value })} title="Unregistered buyers are charged further tax">
-        <option value="">Sales-tax status…</option>
-        <option value="REGISTERED">Registered</option>
-        <option value="UNREGISTERED">Unregistered (further tax)</option>
-      </select>
-    </>
-  );
-}
-
-, "i");
+  const pattern = new RegExp("^\\s*" + letter + "\\s*-\\s*(\\d{1,6})\\s*" + String.fromCharCode(36), "i");
   const highest = partners.reduce((max, p) => Math.max(max, Number(pattern.exec(p.code)?.[1] ?? 0)), 0);
-  return `${letter}-${String(highest + 1).padStart(3, "0")}`;
+  return letter + "-" + String(highest + 1).padStart(3, "0");
 }
 
 export function PartnersPage() {
