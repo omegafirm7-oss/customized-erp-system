@@ -79,8 +79,8 @@ export function SearchableSelect({
   }, [open]);
 
   const selected = options.find((o) => o.id === value);
-  // Capitals and extra spaces do not matter.
-  const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+  // Capitals, spaces and punctuation do not matter: "alnokhaba" finds "Al Nokhaba" and "AL-NOKHABA".
+  const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
   const q = norm(query);
   const filtered = q ? options.filter((o) => norm(o.code).includes(q) || norm(o.name).includes(q)) : options;
 
