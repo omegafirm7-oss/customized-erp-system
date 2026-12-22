@@ -31,6 +31,23 @@ export function SearchableSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const dropRef = useRef<HTMLDivElement>(null);
+  // The list is positioned against the viewport so a scrolling/overflow parent (e.g. the invoice line-items box)
+  // can not clip it; it opens upward when there is more room above, and sizes itself to the space available.
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+
+  function place() {
+    const rect = inputRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const below = window.innerHeight - rect.bottom - 12;
+    const above = rect.top - 12;
+    const openUp = below < 220 && above > below;
+    const maxHeight = Math.max(120, Math.min(340, openUp ? above : below));
+    const width = Math.max(rect.width, 280);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    setPos({ top: openUp ? Math.max(8, rect.top - maxHeight - 2) : rect.bottom + 2, left, width, maxHeight });
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -40,8 +57,23 @@ export function SearchableSelect({
         setQuery("");
       }
     }
+    const openedAt = Date.now();
+    function onScroll(e: Event) {
+      // the browser may scroll the field into view as it gains focus; ignore that first moment
+      if (Date.now() - openedAt < 300) return;
+      // scrolling inside the list itself must not close it
+      if (dropRef.current && e.target instanceof Node && dropRef.current.contains(e.target)) return;
+      setOpen(false);
+      setQuery("");
+    }
     document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
+    };
   }, [open]);
 
   const selected = options.find((o) => o.id === value);
@@ -51,8 +83,10 @@ export function SearchableSelect({
   return (
     <div ref={wrapperRef} style={{ position: "relative" }}>
       <input
+        ref={inputRef}
         value={open ? query : selected ? `${selected.code} — ${selected.name}` : ""}
         onFocus={() => {
+          place();
           setOpen(true);
           setQuery("");
         }}
@@ -62,21 +96,21 @@ export function SearchableSelect({
         disabled={disabled}
         autoComplete="off"
       />
-      {open && (
+      {open && pos && (
         <div
+          ref={dropRef}
           style={{
-            position: "absolute",
-            top: "100%",
-            left: 0,
-            zIndex: 30,
+            position: "fixed",
+            top: pos.top,
+            left: pos.left,
+            width: pos.width,
+            zIndex: 500,
             background: "#fff",
             border: "1px solid #d0d5dd",
             borderRadius: 6,
             boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-            minWidth: 240,
-            maxHeight: 260,
+            maxHeight: pos.maxHeight,
             overflowY: "auto",
-            marginTop: 2,
           }}
         >
           {filtered.length === 0 && <div style={{ padding: "8px 10px", color: "#667085", fontSize: 13 }}>No matches</div>}
